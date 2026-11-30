@@ -83,7 +83,9 @@ export const LeadsPage: React.FC = () => {
     reassignLeads,
     addLeadActivity,
     clients,
+    addClient,
     properties,
+    addProperty,
     users,
     addDeal,
     addTask,
@@ -284,22 +286,161 @@ export const LeadsPage: React.FC = () => {
     setActivityOutcome('');
   };
 
+  const handleConvertToClient = () => {
+    if (!selectedLead) return;
+    const existing = clients.find((c) => c.phone === selectedLead.phone);
+    if (existing) {
+      toast.info(`Client profile already exists for ${existing.name}. View in the Clients tab.`);
+      return;
+    }
+
+    const newClient = addClient({
+      name: selectedLead.name,
+      phone: selectedLead.phone,
+      email: selectedLead.email || `${selectedLead.name.toLowerCase().replace(/\s+/g, '')}@propertyos.pk`,
+      cnic: '42101-*******-*',
+      city: 'Karachi',
+      types: [selectedLead.interest === 'Buy' ? 'Buyer' : selectedLead.interest === 'Rent' ? 'Tenant' : 'Investor'],
+      budgetMin: selectedLead.budgetMin,
+      budgetMax: selectedLead.budgetMax,
+      preferredLocations: selectedLead.preferredLocations.length > 0 ? selectedLead.preferredLocations : ['DHA Karachi'],
+      preferredPropertyType: [selectedLead.propertyType || 'Plot'],
+      assignedAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
+      tags: ['VIP'],
+      notes: selectedLead.notes || `Created from WhatsApp lead inquiry (${selectedLead.name}).`,
+    });
+
+    toast.success(`Client profile for ${newClient.name} created! Check the Clients tab.`);
+  };
+
+  const handleQuickScheduleVisit = () => {
+    if (!selectedLead) return;
+
+    // 1. Ensure client exists
+    let client = clients.find((c) => c.phone === selectedLead.phone);
+    if (!client) {
+      client = addClient({
+        name: selectedLead.name,
+        phone: selectedLead.phone,
+        email: selectedLead.email || '',
+        cnic: '42101-*******-*',
+        city: 'Karachi',
+        types: ['Buyer'],
+        budgetMin: selectedLead.budgetMin,
+        budgetMax: selectedLead.budgetMax,
+        preferredLocations: selectedLead.preferredLocations.length > 0 ? selectedLead.preferredLocations : ['DHA Karachi'],
+        preferredPropertyType: [selectedLead.propertyType || 'Plot'],
+        assignedAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
+        tags: ['VIP'],
+        notes: `Auto-registered upon Site Visit schedule.`,
+      });
+    }
+
+    // 2. Ensure property exists
+    let targetProp = matchingProperties[0] || properties[0];
+    if (!targetProp) {
+      targetProp = addProperty({
+        title: `500 Sq Yd Residential Plot in ${selectedLead.preferredLocations[0] || 'DHA Phase 6'}`,
+        purpose: 'Sale',
+        type: selectedLead.propertyType || 'Plot',
+        city: 'Karachi',
+        area: selectedLead.preferredLocations[0] || 'DHA Phase 6',
+        blockPhase: 'Phase 6',
+        size: 500,
+        sizeUnit: 'sq yd',
+        price: selectedLead.budgetMax || 75000000,
+        ownerName: 'Agency Direct Inventory',
+        ownerPhone: '0300-8245190',
+        status: 'Available',
+        listingAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
+        agencyCommissionPercent: 1.0,
+        documents: [],
+        images: [],
+        description: 'Prime plot suitable for site visit demonstration.',
+      });
+    }
+
+    // 3. Add Visit for tomorrow at 4:00 PM
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const dateStr = tomorrow.toISOString().slice(0, 10);
+
+    addVisit({
+      clientId: client.id,
+      propertyId: targetProp.id,
+      agentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
+      date: dateStr,
+      time: '16:00',
+      status: 'Scheduled',
+      pickupRequired: true,
+      feedbackNotes: `Site viewing for ${selectedLead.name} (${targetProp.title})`,
+    });
+
+    updateLead(selectedLead.id, { status: 'Visit Scheduled' });
+    toast.success(`Site Visit scheduled for tomorrow at 4:00 PM! View in Site Visits tab.`);
+    setSelectedLead((prev) => (prev ? { ...prev, status: 'Visit Scheduled' } : null));
+  };
+
   const handleConvertToDeal = () => {
     if (!selectedLead) return;
-    const matchedProp = matchingProperties[0] || properties[0];
+
+    // 1. Ensure client exists
+    let client = clients.find((c) => c.phone === selectedLead.phone);
+    if (!client) {
+      client = addClient({
+        name: selectedLead.name,
+        phone: selectedLead.phone,
+        email: selectedLead.email || '',
+        cnic: '42101-*******-*',
+        city: 'Karachi',
+        types: ['Buyer'],
+        budgetMin: selectedLead.budgetMin,
+        budgetMax: selectedLead.budgetMax,
+        preferredLocations: selectedLead.preferredLocations.length > 0 ? selectedLead.preferredLocations : ['DHA Karachi'],
+        preferredPropertyType: [selectedLead.propertyType || 'Plot'],
+        assignedAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
+        tags: ['VIP'],
+        notes: `Auto-registered on Deal creation.`,
+      });
+    }
+
+    // 2. Ensure property exists
+    let matchedProp = matchingProperties[0] || properties[0];
+    if (!matchedProp) {
+      matchedProp = addProperty({
+        title: `500 Sq Yd Prime Plot in ${selectedLead.preferredLocations[0] || 'DHA Phase 6'}`,
+        purpose: 'Sale',
+        type: selectedLead.propertyType || 'Plot',
+        city: 'Karachi',
+        area: selectedLead.preferredLocations[0] || 'DHA Phase 6',
+        blockPhase: 'Phase 6',
+        size: 500,
+        sizeUnit: 'sq yd',
+        price: selectedLead.budgetMax || 75000000,
+        ownerName: 'Syed Tariq Mehmood',
+        ownerPhone: '0300-9988112',
+        status: 'Available',
+        listingAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
+        agencyCommissionPercent: 1.0,
+        documents: [],
+        images: [],
+        description: 'Prime inventory plot for transaction conversion.',
+      });
+    }
+
     const newDeal = addDeal({
       title: `${selectedLead.name} - ${matchedProp.title}`,
       propertyId: matchedProp.id,
-      buyerClientId: 'client-1',
-      sellerClientId: 'client-2',
+      buyerClientId: client.id,
+      sellerClientId: 'client-seller-1',
       listingAgentId: matchedProp.listingAgentId,
-      sellingAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-3',
+      sellingAgentId: selectedLead.assignedAgentId || currentUser?.id || 'usr-agent-2',
       dealValue: matchedProp.price,
       tokenAmount: Math.round(matchedProp.price * 0.05),
       tokenDate: new Date().toISOString(),
       stage: 'Negotiation',
       paymentSchedule: [
-        { id: `mil-1`, milestone: 'Bayana Token Deposit', amount: Math.round(matchedProp.price * 0.05), dueDate: new Date().toISOString(), status: 'Pending' },
+        { id: `mil-1`, milestone: 'Bayana Token Deposit (5%)', amount: Math.round(matchedProp.price * 0.05), dueDate: new Date().toISOString(), status: 'Pending' },
       ],
       commissionSplit: {
         buyerCommissionPercent: 1.0,
@@ -311,13 +452,13 @@ export const LeadsPage: React.FC = () => {
         referralShareAmount: 0,
         agencyNetProfit: Math.round(matchedProp.price * 0.02 * 0.6),
         isLocked: false,
-        lockedBy: currentUser?.name || 'Owner',
+        lockedBy: currentUser?.name || 'Manager',
         lockedAt: new Date().toISOString(),
       },
     });
 
     updateLead(selectedLead.id, { status: 'Negotiation' });
-    toast.success(`Lead successfully converted to Deal (${newDeal.dealCode})!`);
+    toast.success(`Lead converted to Deal (${newDeal.dealCode})! Visible on the Deals Kanban.`);
     setSelectedLead(null);
   };
 
@@ -1001,14 +1142,42 @@ export const LeadsPage: React.FC = () => {
             )}
 
             {/* Quick Contact & Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs">
-              <div className="flex-1 min-w-[200px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs">
+              <div className="min-w-[160px]">
                 <span className="text-[10px] text-slate-400 block uppercase font-bold">Client Contact</span>
                 <MaskedPhone phone={selectedLead.phone} />
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <Button size="sm" variant="default" onClick={handleConvertToDeal} className="gap-1 bg-emerald-700 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleConvertToClient}
+                  className="gap-1 text-xs border-slate-300 text-slate-700 hover:bg-slate-100"
+                  title="Save lead into the official Clients tab"
+                >
+                  <UserCheck className="h-3.5 w-3.5 text-blue-600" />
+                  Convert to Client
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleQuickScheduleVisit}
+                  className="gap-1 text-xs border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  title="Schedule on-ground site viewing"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-amber-600" />
+                  Schedule Site Visit
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="default"
+                  onClick={handleConvertToDeal}
+                  className="gap-1 bg-emerald-700 hover:bg-emerald-800 text-white text-xs"
+                  title="Move to Bayana & Deal pipeline"
+                >
                   <Briefcase className="h-3.5 w-3.5" />
                   Convert to Deal
                 </Button>
